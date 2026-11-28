@@ -148,6 +148,64 @@ class AssociadoControllerIntegrationTest extends ControllerIntegrationTest {
     }
 
     @Test
+    void listarPagamentosSemPermissaoDeveRetornar403() throws Exception {
+        Long config = insertConfiguracaoAnuidade(2026, bd("180.00"));
+        Long associado = insertAssociado("Titular", LocalDate.of(1980, 2, 2), "TITULAR", null, "11977778888");
+        insertAnuidade(associado, config, bd("180.00"), "PENDENTE");
+
+        enviar(get("/associados/{id}/pagamentos", associado)
+                        .param("confAnuidadeId", config.toString()),
+                semPermissao(), null)
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void listarPagamentosDeveRetornarHistoricoDaAnuidade() throws Exception {
+        Long config = insertConfiguracaoAnuidade(2026, bd("180.00"));
+        Long associado = insertAssociado("Titular", LocalDate.of(1980, 2, 2), "TITULAR", null, "11977778888");
+        Long anuidade = insertAnuidade(associado, config, bd("180.00"), "PENDENTE");
+        insertPagamentoAnuidade(anuidade, bd("90.00"));
+
+        enviar(get("/associados/{id}/pagamentos", associado)
+                        .param("confAnuidadeId", config.toString()),
+                permissaoCompleta(), null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.anuidade.id").value(anuidade.intValue()))
+                .andExpect(jsonPath("$.anuidade.valor").value(180.00))
+                .andExpect(jsonPath("$.anuidade.totalPago").value(90.00))
+                .andExpect(jsonPath("$.anuidade.status").value("PENDENTE"))
+                .andExpect(jsonPath("$.pagamentos", hasSize(1)))
+                .andExpect(jsonPath("$.pagamentos[0].id").isNumber())
+                .andExpect(jsonPath("$.pagamentos[0].anuidadeId").value(anuidade.intValue()))
+                .andExpect(jsonPath("$.pagamentos[0].ano").value(2026))
+                .andExpect(jsonPath("$.pagamentos[0].valor").value(90.00))
+                .andExpect(jsonPath("$.pagamentos[0].criadoEm").exists());
+    }
+
+    @Test
+    void listarPagamentosSemAnuidadeDeveRetornarResumoNulo() throws Exception {
+        Long config = insertConfiguracaoAnuidade(2026, bd("180.00"));
+        Long associado = insertAssociado("Sem Anuidade", LocalDate.of(1985, 3, 3), "TITULAR", null, "11966667777");
+
+        enviar(get("/associados/{id}/pagamentos", associado)
+                        .param("confAnuidadeId", config.toString()),
+                permissaoCompleta(), null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.anuidade").value(nullValue()))
+                .andExpect(jsonPath("$.pagamentos", hasSize(0)));
+    }
+
+    @Test
+    void listarPagamentosDeAssociadoInexistenteDeveRetornar404() throws Exception {
+        Long config = insertConfiguracaoAnuidade(2026, bd("180.00"));
+
+        enviar(get("/associados/{id}/pagamentos", 9999L)
+                        .param("confAnuidadeId", config.toString()),
+                permissaoCompleta(), null)
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
     void criarTitularDeveRetornar201ComContrato() throws Exception {
         enviar(post("/associados"), permissaoCompleta(), """
                 {
