@@ -11,6 +11,7 @@ import org.springframework.data.repository.query.Param;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 public interface EventoRepository extends JpaRepository<Evento, Long>, JpaSpecificationExecutor<Evento> {
@@ -51,9 +52,14 @@ public interface EventoRepository extends JpaRepository<Evento, Long>, JpaSpecif
 
     boolean existsByTipoEventoAndStatusCodigoAndIdNot(TipoEvento tipoEvento, String codigo, Long id);
 
+    List<Evento> findByStatusCodigo(String codigo);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT e FROM Evento e WHERE e.id = :id")
     Optional<Evento> findByIdParaAtualizacao(@Param("id") Long id);
+
+    @Query("SELECT e FROM Evento e JOIN FETCH e.status WHERE e.id = :id")
+    Optional<Evento> findByIdComStatus(@Param("id") Long id);
 
     @Query(value = "SELECT EXISTS (SELECT 1 FROM venda WHERE evento_id = :id)", nativeQuery = true)
     boolean possuiVendas(@Param("id") Long id);

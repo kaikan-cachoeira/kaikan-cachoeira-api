@@ -34,6 +34,8 @@ tags:
   description: Registro de movimentações e consulta de lotes e históricos do estoque.
 - name: Vendas
   description: "Registro, cancelamento e histórico de vendas do evento em andamento."
+- name: Clima
+  description: Consulta das previsões climáticas do evento.
 - name: Descontos
   description: Desconto por unidade aplicado a produtos do cardápio durante o evento.
 - name: Relatórios
@@ -718,6 +720,53 @@ paths:
                     mensagem: A quantidade não pode ser menor que a já consumida do
                       lote.
                     campos: []
+    delete:
+      tags:
+      - Doações
+      summary: Exclui doação
+      description: |
+        Exclui uma doação em qualquer status do evento.
+        Quando for um reabastecimento, desfaz o estoque: remove a movimentação DOACAO e o lote criado por ela.
+        Só é possível se nada do lote já tiver sido consumido.
+      operationId: excluir_2
+      parameters:
+      - name: id
+        in: path
+        description: ID da doação
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "204":
+          description: Doação excluída
+        "404":
+          description: Doação não encontrada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErroResponse"
+              examples:
+                Recurso não encontrado:
+                  description: Recurso não encontrado
+                  value:
+                    codigo: RECURSO_NAO_ENCONTRADO
+                    mensagem: "Doação não encontrado: 123"
+                    campos: []
+        "409":
+          description: Lote da doação já foi consumido ou produto inativo
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErroResponse"
+              examples:
+                Lote consumido:
+                  description: Lote consumido
+                  value:
+                    codigo: LOTE_JA_CONSUMIDO
+                    mensagem: "Não é possível excluir: parte do lote desta doação\
+                      \ já foi consumida (5)."
+                    campos: []
   /config-anuidades/{id}:
     put:
       tags:
@@ -764,7 +813,7 @@ paths:
       - Configurações de anuidade
       summary: Exclui configuração de anuidade
       description: Remove uma configuração e suas anuidades vinculadas.
-      operationId: excluir_2
+      operationId: excluir_3
       parameters:
       - name: id
         in: path
@@ -853,7 +902,7 @@ paths:
       - Categorias
       summary: Exclui categoria
       description: Solicita a exclusão da categoria indicada.
-      operationId: excluir_3
+      operationId: excluir_4
       parameters:
       - name: id
         in: path
@@ -971,7 +1020,7 @@ paths:
       summary: Lista produtos
       description: |
         Retorna os produtos cadastrados, permitindo aplicar filtros opcionais
-        por texto, categorias e situação de estoque abaixo do mínimo.
+        por texto, categorias e situação de estoque.
       operationId: listar
       parameters:
       - name: q
@@ -989,12 +1038,12 @@ paths:
           items:
             type: integer
             format: int32
-      - name: abaixoDoMinimo
+      - name: situacao
         in: query
-        description: Filtra produtos abaixo do estoque mínimo
+        description: "Situação do estoque: ok, out ou low"
         required: false
         schema:
-          type: boolean
+          type: string
       - name: page
         in: query
         description: Índice da página (começando em 0)
@@ -1300,22 +1349,19 @@ paths:
         required: false
         schema:
           type: string
-      - name: statusId
+      - name: status
         in: query
-        description: ID do status para filtrar os eventos
-        required: false
-        schema:
-          type: integer
-          format: int32
-      - name: tipoEvento
-        in: query
-        description: Tipo de evento para filtrar os resultados
+        description: "Códigos de status em CSV. Valores aceitos: NAO_INICIADO, EM_ANDAMENTO,\
+          \ ENCERRADO"
         required: false
         schema:
           type: string
-          enum:
-          - EVENTO
-          - REUNIAO
+      - name: tipos
+        in: query
+        description: "Tipos de evento em CSV. Valores aceitos: EVENTO, REUNIAO"
+        required: false
+        schema:
+          type: string
       - name: dataInicio
         in: query
         description: "Data e hora inicial do período de consulta, em formato ISO 8601"
@@ -1371,7 +1417,7 @@ paths:
                     codigo: REQUISICAO_INVALIDA
                     mensagem: Valor inválido para o parâmetro
                     campos:
-                    - campo: tipoEvento
+                    - campo: tipos
                       mensagem: Valor inválido
     post:
       tags:
@@ -1425,6 +1471,31 @@ paths:
                     codigo: CONFLITO_DADOS
                     mensagem: A operação viola uma regra de integridade dos dados.
                     campos: []
+  /eventos/{id}/climas/sincronizar:
+    post:
+      tags:
+      - Clima
+      summary: Sincroniza o clima do evento
+      description: Dispara a sincronização das previsões climáticas do evento no Open
+        Meteo.
+      operationId: sincronizar
+      parameters:
+      - name: id
+        in: path
+        description: ID do evento
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "204":
+          description: Sincronização executada
+        "404":
+          description: Evento não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErroResponse"
   /eventos/{eventoId}/vendas:
     get:
       tags:
@@ -1671,6 +1742,15 @@ paths:
           type: array
           items:
             type: string
+      - name: origem
+        in: query
+        description: Origem do item no cardápio
+        required: false
+        schema:
+          type: string
+          enum:
+          - ESTOQUE
+          - PRODUZIDO
       - name: page
         in: query
         description: Índice da página (começando em 0)
@@ -2781,28 +2861,6 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/PagamentoResponse"
-  /anuidades:
-    post:
-      tags:
-      - Anuidades
-      summary: Cria anuidades para todos os titulares
-      description: Gera uma anuidade para cada associado titular com base na configuração
-        informada.
-      operationId: criarParaTodos
-      requestBody:
-        description: Dados da criação em massa
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/AnuidadeRequest"
-        required: true
-      responses:
-        "201":
-          description: Anuidades criadas
-        "404":
-          description: Configuração não encontrada
-        "409":
-          description: Anuidade já existente
   /anuidades/associados/{idAssociado}:
     post:
       tags:
@@ -3199,6 +3257,42 @@ paths:
                     mensagem: O relatório só fica disponível depois que o evento é
                       iniciado.
                     campos: []
+  /eventos/{id}/climas:
+    get:
+      tags:
+      - Clima
+      summary: Consulta o clima do evento
+      description: Retorna as leituras climáticas persistidas para o evento e um resumo
+        calculado em leitura.
+      operationId: consultar
+      parameters:
+      - name: id
+        in: path
+        description: ID do evento
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          description: Clima retornado
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ClimaResponse"
+        "404":
+          description: Evento não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErroResponse"
+              examples:
+                Recurso não encontrado:
+                  description: Recurso não encontrado
+                  value:
+                    codigo: RECURSO_NAO_ENCONTRADO
+                    mensagem: "Evento não encontrado: 123"
+                    campos: []
   /eventos/{eventoId}/vendas/{vendaId}:
     get:
       tags:
@@ -3326,7 +3420,7 @@ paths:
           content:
             '*/*':
               schema:
-                $ref: "#/components/schemas/PaginaResponseFiadoResponse"
+                $ref: "#/components/schemas/FiadoListagemResponse"
         "400":
           description: Situação inválida
           content:
@@ -3641,7 +3735,7 @@ paths:
         Corrige registros acidentais (exclusão física), apenas com o evento em andamento.
         Excluir venda de fichas fiada remove o fiado (se pendente); excluir uma quitação reabre o fiado.
         Exige CAIXA_MENU.
-      operationId: excluir_5
+      operationId: excluir_6
       parameters:
       - name: eventoId
         in: path
@@ -5409,6 +5503,65 @@ components:
           description: "Quantidade de vendas por hora, em ordem crescente. Fuso America/Sao_Paulo"
           items:
             $ref: "#/components/schemas/VendaHora"
+    ClimaItemResponse:
+      type: object
+      properties:
+        dataHoraPrevista:
+          type: string
+          format: date-time
+          description: Data e hora prevista da leitura
+          example: 2026-11-21T14:00:00Z
+        temperatura:
+          type: number
+          description: Temperatura prevista
+        sensacaoTermica:
+          type: number
+          description: Sensação térmica prevista
+        chuvaMm:
+          type: number
+          description: Volume de chuva previsto em mm
+        probabilidadeChuva:
+          type: integer
+          format: int32
+          description: Probabilidade de chuva em percentual
+        ventoVelocidade:
+          type: number
+          description: Velocidade do vento prevista
+        codigoClima:
+          type: integer
+          format: int32
+          description: Código numérico do clima retornado pela Open Meteo
+        descricaoClima:
+          type: string
+          description: Descrição textual do clima
+    ClimaResponse:
+      type: object
+      properties:
+        resumo:
+          $ref: "#/components/schemas/ClimaResumoResponse"
+        itens:
+          type: array
+          description: Leituras climáticas em ordem crescente de data e hora
+          items:
+            $ref: "#/components/schemas/ClimaItemResponse"
+    ClimaResumoResponse:
+      type: object
+      properties:
+        temperaturaMedia:
+          type: number
+          description: Média da temperatura no período
+        temperaturaMinima:
+          type: number
+          description: Menor temperatura no período
+        temperaturaMaxima:
+          type: number
+          description: Maior temperatura no período
+        chuvaAcumulada:
+          type: number
+          description: Soma da chuva prevista no período
+        ventoMaximo:
+          type: number
+          description: Maior velocidade do vento no período
     PaginaResponseVendaHistoricoResponse:
       type: object
       description: Página de resultados. page começa em 0
@@ -5548,13 +5701,13 @@ components:
           format: int32
           description: Total de páginas
           example: 3
-    PaginaResponseFiadoResponse:
+    FiadoListagemResponse:
       type: object
-      description: Página de resultados. page começa em 0
+      description: Página de fiados de um evento com totais globais do filtro aplicado.
       properties:
         itens:
           type: array
-          description: Registros da página
+          description: Fiados da página atual
           items:
             $ref: "#/components/schemas/FiadoResponse"
         page:
@@ -5577,6 +5730,13 @@ components:
           format: int32
           description: Total de páginas
           example: 3
+        pendingCount:
+          type: integer
+          format: int64
+          description: Quantidade de fiados em aberto no conjunto filtrado
+        openAmount:
+          type: number
+          description: Valor em aberto no conjunto filtrado
     PaginaResponseCustoEventoResponse:
       type: object
       description: Página de resultados. page começa em 0
@@ -5798,6 +5958,9 @@ components:
           type: string
         numeroContato:
           type: string
+        idade:
+          type: integer
+          format: int32
         dataNascimento:
           type: string
           format: date

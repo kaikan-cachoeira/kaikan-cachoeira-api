@@ -19,7 +19,7 @@ public class EventoGuard {
     }
 
     public Evento buscar(Long eventoId) {
-        return eventoRepository.findById(eventoId)
+        return eventoRepository.findByIdComStatus(eventoId)
                 .orElseThrow(() -> RecursoNaoEncontradoException.de("Evento", eventoId));
     }
 
