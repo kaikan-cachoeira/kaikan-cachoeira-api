@@ -13,6 +13,8 @@ import com.kaikancachoeira.api.evento.entity.StatusEvento;
 import com.kaikancachoeira.api.evento.enums.TipoEvento;
 import com.kaikancachoeira.api.evento.exception.TransicaoStatusEventoInvalida;
 import com.kaikancachoeira.api.evento.repository.*;
+import com.kaikancachoeira.api.clima.event.ClimaSincronizacaoSolicitadaEvent;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -48,13 +50,15 @@ public class EventoService {
     private final CustoEventoRepository custoEventoRepository;
     private final Clock clock;
     private final ProdutoEventoRepository produtoEventoRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
-    public EventoService(EventoRepository eventoRepository, StatusEventoRepository statusEventoRepository, CustoEventoRepository custoEventoRepository, Clock clock, ProdutoEventoRepository produtoEventoRepository) {
+    public EventoService(EventoRepository eventoRepository, StatusEventoRepository statusEventoRepository, CustoEventoRepository custoEventoRepository, Clock clock, ProdutoEventoRepository produtoEventoRepository, ApplicationEventPublisher eventPublisher) {
         this.eventoRepository = eventoRepository;
         this.statusEventoRepository = statusEventoRepository;
         this.custoEventoRepository = custoEventoRepository;
         this.clock = clock;
         this.produtoEventoRepository = produtoEventoRepository;
+        this.eventPublisher = eventPublisher;
     }
 
     @Transactional(readOnly = true)
@@ -208,6 +212,10 @@ public class EventoService {
 
         evento.setStatus(novo);
         eventoRepository.saveAndFlush(evento);
+
+        if (EM_ANDAMENTO.equals(destino)) {
+            eventPublisher.publishEvent(new ClimaSincronizacaoSolicitadaEvent(id));
+        }
     }
 
     @Transactional
