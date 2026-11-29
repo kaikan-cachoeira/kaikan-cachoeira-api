@@ -109,6 +109,7 @@ class ClimaSincronizacaoServiceTest {
     void sincronizarEventosEmAndamentoDevePercorrerOsEventos() {
         Evento evento = eventoEmAndamento();
         when(eventoRepository.findByStatusCodigo("EM_ANDAMENTO")).thenReturn(List.of(evento));
+        when(eventoGuard.buscar(1L)).thenReturn(evento);
         when(climaClient.consultar(any(), any())).thenReturn(List.of());
 
         service().sincronizarEventosEmAndamento();
