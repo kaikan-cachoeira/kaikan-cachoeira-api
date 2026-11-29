@@ -289,6 +289,18 @@ class AssociadoControllerIntegrationTest extends ControllerIntegrationTest {
     }
 
     @Test
+    void excluirAssociadoComDependentesDeveRetornar409() throws Exception {
+        Long titular = insertAssociado("Titular Com Dependente", LocalDate.of(1980, 1, 1), "TITULAR", null, "11955558888");
+        insertAssociado("Dependente Vinculado", LocalDate.of(2010, 1, 1), "DEPENDENTE", titular, "11955559999");
+
+        enviar(delete("/associados/{id}", titular), permissaoCompleta(), null)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.codigo").value("ASSOCIADO_COM_DEPENDENTES"));
+
+        org.assertj.core.api.Assertions.assertThat(count("select count(*) from associado where id = ?", titular)).isOne();
+    }
+
+    @Test
     void registrarPagamentoDeveRetornarDadosDaAnuidade() throws Exception {
         Long config = insertConfiguracaoAnuidade(2026, bd("180.00"));
         Long associado = insertAssociado("Titular", LocalDate.of(1980, 2, 2), "TITULAR", null, "11977778888");

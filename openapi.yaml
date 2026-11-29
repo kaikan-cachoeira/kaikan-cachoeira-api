@@ -954,7 +954,7 @@ paths:
         "404":
           description: Associado não encontrado
         "409":
-          description: Associado possui pagamentos
+          description: Associado possui pagamentos ou dependentes
           content:
             '*/*':
               schema:

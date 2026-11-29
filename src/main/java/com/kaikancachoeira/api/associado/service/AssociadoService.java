@@ -79,6 +79,13 @@ public class AssociadoService {
     public void excluir(Long id) {
         Associado associado = buscar(id);
 
+        if (repository.existsByTitularId(id)) {
+            throw new ConflitoException(
+                    "ASSOCIADO_COM_DEPENDENTES",
+                    "Não é possível excluir este associado porque existem dependentes vinculados a ele."
+            );
+        }
+
         if (pagamentoRepository.existsByAnuidade_AssociadoId(id)) {
             throw new ConflitoException(
                     "ASSOCIADO_COM_PAGAMENTOS",

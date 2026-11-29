@@ -111,7 +111,7 @@ public interface AssociadoApi {
     @ApiResponses({
             @ApiResponse(responseCode = "204", description = "Associado excluído"),
             @ApiResponse(responseCode = "404", description = "Associado não encontrado"),
-            @ApiResponse(responseCode = "409", description = "Associado possui pagamentos",
+            @ApiResponse(responseCode = "409", description = "Associado possui pagamentos ou dependentes",
                     content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErroResponse.class), examples = @ExampleObject(name = "Conflito", value = """
                             {"codigo":"ASSOCIADO_COM_PAGAMENTOS","mensagem":"Não é possível excluir este associado porque existem pagamentos vinculados às suas anuidades.","campos":[]}
                             """)))
