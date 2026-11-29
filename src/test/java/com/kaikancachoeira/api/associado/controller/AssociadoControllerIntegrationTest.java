@@ -275,6 +275,20 @@ class AssociadoControllerIntegrationTest extends ControllerIntegrationTest {
     }
 
     @Test
+    void excluirAssociadoComPagamentosDeveRetornar409() throws Exception {
+        Long config = insertConfiguracaoAnuidade(2026, bd("180.00"));
+        Long associado = insertAssociado("Com Pagamento", LocalDate.of(1980, 1, 1), "TITULAR", null, "11955557777");
+        Long anuidade = insertAnuidade(associado, config, bd("180.00"), "PAGO");
+        insertPagamentoAnuidade(anuidade, bd("180.00"));
+
+        enviar(delete("/associados/{id}", associado), permissaoCompleta(), null)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.codigo").value("ASSOCIADO_COM_PAGAMENTOS"));
+
+        org.assertj.core.api.Assertions.assertThat(count("select count(*) from associado where id = ?", associado)).isOne();
+    }
+
+    @Test
     void registrarPagamentoDeveRetornarDadosDaAnuidade() throws Exception {
         Long config = insertConfiguracaoAnuidade(2026, bd("180.00"));
         Long associado = insertAssociado("Titular", LocalDate.of(1980, 2, 2), "TITULAR", null, "11977778888");

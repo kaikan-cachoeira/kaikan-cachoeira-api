@@ -937,7 +937,8 @@ paths:
       tags:
       - Associados
       summary: Exclui associado
-      description: Remove um associado existente.
+      description: Remove um associado existente. Não é permitido excluir associados
+        com pagamentos registrados.
       operationId: excluir_4
       parameters:
       - name: id
@@ -952,6 +953,17 @@ paths:
           description: Associado excluído
         "404":
           description: Associado não encontrado
+        "409":
+          description: Associado possui pagamentos
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ErroResponse"
+              example:
+                codigo: ASSOCIADO_COM_PAGAMENTOS
+                mensagem: Não é possível excluir este associado porque existem pagamentos
+                  vinculados às suas anuidades.
+                campos: []
   /produtos:
     get:
       tags:

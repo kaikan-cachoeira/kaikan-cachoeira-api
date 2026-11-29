@@ -8,6 +8,7 @@ import com.kaikancachoeira.api.associado.enums.StatusAnuidade;
 import com.kaikancachoeira.api.associado.enums.TipoAssociado;
 import com.kaikancachoeira.api.associado.repository.AssociadoListaRow;
 import com.kaikancachoeira.api.associado.repository.AssociadoRepository;
+import com.kaikancachoeira.api.associado.repository.PagamentoRepository;
 import com.kaikancachoeira.api.common.dto.PaginaResponse;
 import com.kaikancachoeira.api.common.exception.ConflitoException;
 import com.kaikancachoeira.api.common.exception.RecursoNaoEncontradoException;
@@ -24,9 +25,11 @@ import java.time.Period;
 public class AssociadoService {
 
     private final AssociadoRepository repository;
+    private final PagamentoRepository pagamentoRepository;
 
-    public AssociadoService(AssociadoRepository repository) {
+    public AssociadoService(AssociadoRepository repository, PagamentoRepository pagamentoRepository) {
         this.repository = repository;
+        this.pagamentoRepository = pagamentoRepository;
     }
 
     @Transactional(readOnly = true)
@@ -75,6 +78,14 @@ public class AssociadoService {
     @Transactional
     public void excluir(Long id) {
         Associado associado = buscar(id);
+
+        if (pagamentoRepository.existsByAnuidade_AssociadoId(id)) {
+            throw new ConflitoException(
+                    "ASSOCIADO_COM_PAGAMENTOS",
+                    "Não é possível excluir este associado porque existem pagamentos vinculados às suas anuidades."
+            );
+        }
+
         repository.delete(associado);
         repository.flush();
     }

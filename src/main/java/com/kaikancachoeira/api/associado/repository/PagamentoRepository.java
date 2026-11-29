@@ -19,4 +19,6 @@ public interface PagamentoRepository extends JpaRepository<Pagamento, Long> {
 
     boolean existsByAnuidade_ConfiguracaoAnuidadeId(Integer configuracaoAnuidadeId);
 
+    boolean existsByAnuidade_AssociadoId(Long associadoId);
+
 }
