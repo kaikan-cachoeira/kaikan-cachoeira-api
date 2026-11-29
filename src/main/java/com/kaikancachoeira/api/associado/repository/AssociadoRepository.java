@@ -18,4 +18,6 @@ public interface AssociadoRepository extends JpaRepository<Associado, Long>, Ass
     List<Associado> findAllByTipoOrderByNomeAsc(TipoAssociado tipo);
 
     List<Associado> findAllByOrderByNomeAsc();
+
+    boolean existsByTitularId(Long titularId);
 }

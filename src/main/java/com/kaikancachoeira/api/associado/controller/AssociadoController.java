@@ -66,6 +66,16 @@ public class AssociadoController implements AssociadoApi {
         return ResponseEntity.status(HttpStatus.NO_CONTENT).build();
     }
 
+    @GetMapping("/{id}/pagamentos")
+    @PreAuthorize("hasAuthority('ANUIDADES_LEITURA')")
+    @Override
+    public ResponseEntity<HistoricoPagamentosResponse> listarPagamentos(
+            @PathVariable Long id,
+            @RequestParam Integer confAnuidadeId
+    ) {
+        return ResponseEntity.ok(pagamentoService.listar(id, confAnuidadeId));
+    }
+
     @PostMapping("/{id}/pagamentos")
     @PreAuthorize("hasAuthority('ANUIDADES_MENU')")
     @Override

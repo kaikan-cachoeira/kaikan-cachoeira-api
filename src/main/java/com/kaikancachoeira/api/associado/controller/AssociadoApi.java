@@ -107,12 +107,52 @@ public interface AssociadoApi {
     ResponseEntity<AssociadoResponse> atualizar(@Parameter(description = "ID do associado", required = true) Long id,
                                                 @RequestBody(description = "Dados do associado", required = true) @Valid AssociadoRequest request);
 
-    @Operation(summary = "Exclui associado", description = "Remove um associado existente.")
+    @Operation(summary = "Exclui associado", description = "Remove um associado existente. Não é permitido excluir associados com pagamentos registrados.")
     @ApiResponses({
             @ApiResponse(responseCode = "204", description = "Associado excluído"),
-            @ApiResponse(responseCode = "404", description = "Associado não encontrado")
+            @ApiResponse(responseCode = "404", description = "Associado não encontrado"),
+            @ApiResponse(responseCode = "409", description = "Associado possui pagamentos ou dependentes",
+                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErroResponse.class), examples = @ExampleObject(name = "Conflito", value = """
+                            {"codigo":"ASSOCIADO_COM_PAGAMENTOS","mensagem":"Não é possível excluir este associado porque existem pagamentos vinculados às suas anuidades.","campos":[]}
+                            """)))
     })
     ResponseEntity<Void> excluir(@Parameter(description = "ID do associado", required = true) Long id);
+
+    @Operation(
+            summary = "Lista pagamentos da anuidade do associado",
+            description = "Retorna o resumo da anuidade e os pagamentos registrados para o associado e a configuração de anuidade informados. " +
+                    "Quando o associado ainda não possui anuidade para a configuração, retorna anuidade nula e lista vazia."
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Histórico de pagamentos retornado",
+                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = HistoricoPagamentosResponse.class), examples = @ExampleObject(name = "Histórico de pagamentos", value = """
+                            {
+                              "anuidade": {
+                                "id": 55,
+                                "valor": 180.00,
+                                "totalPago": 90.00,
+                                "status": "PENDENTE"
+                              },
+                              "pagamentos": [
+                                {
+                                  "id": 101,
+                                  "anuidadeId": 55,
+                                  "ano": 2026,
+                                  "valor": 90.00,
+                                  "criadoEm": "2026-11-28T14:30:00Z"
+                                }
+                              ]
+                            }
+                            """))),
+            @ApiResponse(responseCode = "404", description = "Associado ou configuração de anuidade não encontrados",
+                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErroResponse.class), examples = @ExampleObject(name = "Associado não encontrado", value = """
+                            {"codigo":"RECURSO_NAO_ENCONTRADO","mensagem":"Associado não encontrado: 99","campos":[]}
+                            """)))
+    })
+    ResponseEntity<HistoricoPagamentosResponse> listarPagamentos(
+            @Parameter(description = "ID do associado", required = true) Long id,
+            @Parameter(description = "ID da configuração de anuidade", required = true) Integer confAnuidadeId
+    );
 
     @Operation(summary = "Registra pagamento de anuidade", description = "Registra um pagamento para a anuidade informada do associado.")
     @ApiResponses({

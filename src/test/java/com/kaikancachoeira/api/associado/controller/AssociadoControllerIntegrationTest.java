@@ -77,7 +77,7 @@ class AssociadoControllerIntegrationTest extends ControllerIntegrationTest {
 
         enviar(post("/associados/{id}/pagamentos", associado), semPermissao(), """
                 {
-                  "anuidadeId": %d,
+                  "confAnuidadeId": %d,
                   "valor": 180.00
                 }
                 """.formatted(anuidade))
@@ -145,6 +145,64 @@ class AssociadoControllerIntegrationTest extends ControllerIntegrationTest {
                 .andExpect(jsonPath("$.itens[0].anuidade.valor").value(180.00))
                 .andExpect(jsonPath("$.itens[0].anuidade.totalPago").value(0.00))
                 .andExpect(jsonPath("$.itens[0].anuidade.status").value("PENDENTE"));
+    }
+
+    @Test
+    void listarPagamentosSemPermissaoDeveRetornar403() throws Exception {
+        Long config = insertConfiguracaoAnuidade(2026, bd("180.00"));
+        Long associado = insertAssociado("Titular", LocalDate.of(1980, 2, 2), "TITULAR", null, "11977778888");
+        insertAnuidade(associado, config, bd("180.00"), "PENDENTE");
+
+        enviar(get("/associados/{id}/pagamentos", associado)
+                        .param("confAnuidadeId", config.toString()),
+                semPermissao(), null)
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void listarPagamentosDeveRetornarHistoricoDaAnuidade() throws Exception {
+        Long config = insertConfiguracaoAnuidade(2026, bd("180.00"));
+        Long associado = insertAssociado("Titular", LocalDate.of(1980, 2, 2), "TITULAR", null, "11977778888");
+        Long anuidade = insertAnuidade(associado, config, bd("180.00"), "PENDENTE");
+        insertPagamentoAnuidade(anuidade, bd("90.00"));
+
+        enviar(get("/associados/{id}/pagamentos", associado)
+                        .param("confAnuidadeId", config.toString()),
+                permissaoCompleta(), null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.anuidade.id").value(anuidade.intValue()))
+                .andExpect(jsonPath("$.anuidade.valor").value(180.00))
+                .andExpect(jsonPath("$.anuidade.totalPago").value(90.00))
+                .andExpect(jsonPath("$.anuidade.status").value("PENDENTE"))
+                .andExpect(jsonPath("$.pagamentos", hasSize(1)))
+                .andExpect(jsonPath("$.pagamentos[0].id").isNumber())
+                .andExpect(jsonPath("$.pagamentos[0].anuidadeId").value(anuidade.intValue()))
+                .andExpect(jsonPath("$.pagamentos[0].ano").value(2026))
+                .andExpect(jsonPath("$.pagamentos[0].valor").value(90.00))
+                .andExpect(jsonPath("$.pagamentos[0].criadoEm").exists());
+    }
+
+    @Test
+    void listarPagamentosSemAnuidadeDeveRetornarResumoNulo() throws Exception {
+        Long config = insertConfiguracaoAnuidade(2026, bd("180.00"));
+        Long associado = insertAssociado("Sem Anuidade", LocalDate.of(1985, 3, 3), "TITULAR", null, "11966667777");
+
+        enviar(get("/associados/{id}/pagamentos", associado)
+                        .param("confAnuidadeId", config.toString()),
+                permissaoCompleta(), null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.anuidade").value(nullValue()))
+                .andExpect(jsonPath("$.pagamentos", hasSize(0)));
+    }
+
+    @Test
+    void listarPagamentosDeAssociadoInexistenteDeveRetornar404() throws Exception {
+        Long config = insertConfiguracaoAnuidade(2026, bd("180.00"));
+
+        enviar(get("/associados/{id}/pagamentos", 9999L)
+                        .param("confAnuidadeId", config.toString()),
+                permissaoCompleta(), null)
+                .andExpect(status().isNotFound());
     }
 
     @Test
@@ -217,6 +275,32 @@ class AssociadoControllerIntegrationTest extends ControllerIntegrationTest {
     }
 
     @Test
+    void excluirAssociadoComPagamentosDeveRetornar409() throws Exception {
+        Long config = insertConfiguracaoAnuidade(2026, bd("180.00"));
+        Long associado = insertAssociado("Com Pagamento", LocalDate.of(1980, 1, 1), "TITULAR", null, "11955557777");
+        Long anuidade = insertAnuidade(associado, config, bd("180.00"), "PAGO");
+        insertPagamentoAnuidade(anuidade, bd("180.00"));
+
+        enviar(delete("/associados/{id}", associado), permissaoCompleta(), null)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.codigo").value("ASSOCIADO_COM_PAGAMENTOS"));
+
+        org.assertj.core.api.Assertions.assertThat(count("select count(*) from associado where id = ?", associado)).isOne();
+    }
+
+    @Test
+    void excluirAssociadoComDependentesDeveRetornar409() throws Exception {
+        Long titular = insertAssociado("Titular Com Dependente", LocalDate.of(1980, 1, 1), "TITULAR", null, "11955558888");
+        insertAssociado("Dependente Vinculado", LocalDate.of(2010, 1, 1), "DEPENDENTE", titular, "11955559999");
+
+        enviar(delete("/associados/{id}", titular), permissaoCompleta(), null)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.codigo").value("ASSOCIADO_COM_DEPENDENTES"));
+
+        org.assertj.core.api.Assertions.assertThat(count("select count(*) from associado where id = ?", titular)).isOne();
+    }
+
+    @Test
     void registrarPagamentoDeveRetornarDadosDaAnuidade() throws Exception {
         Long config = insertConfiguracaoAnuidade(2026, bd("180.00"));
         Long associado = insertAssociado("Titular", LocalDate.of(1980, 2, 2), "TITULAR", null, "11977778888");
@@ -224,10 +308,10 @@ class AssociadoControllerIntegrationTest extends ControllerIntegrationTest {
 
         enviar(post("/associados/{id}/pagamentos", associado), permissaoCompleta(), """
                 {
-                  "anuidadeId": %d,
+                  "confAnuidadeId": %d,
                   "valor": 180.00
                 }
-                """.formatted(anuidade))
+                """.formatted(config))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.id").isNumber())
                 .andExpect(jsonPath("$.anuidadeId").value(anuidade.intValue()))

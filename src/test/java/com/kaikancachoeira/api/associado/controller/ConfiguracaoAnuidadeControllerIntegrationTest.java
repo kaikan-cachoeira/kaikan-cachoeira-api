@@ -126,6 +126,49 @@ class ConfiguracaoAnuidadeControllerIntegrationTest extends ControllerIntegratio
     }
 
     @Test
+    void atualizarConfiguracaoDeveAtualizarValorDasAnuidadesExistentes() throws Exception {
+        Long config = insertConfiguracaoAnuidade(2026, bd("180.00"));
+
+        Long associadoPago = insertAssociado("Titular Pago", LocalDate.of(1980, 2, 2), "TITULAR", null, "11970000001");
+        Long associadoPendente = insertAssociado("Titular Pendente", LocalDate.of(1981, 2, 2), "TITULAR", null, "11970000002");
+        Long associadoIsento = insertAssociado("Titular Isento", LocalDate.of(1982, 2, 2), "TITULAR", null, "11970000003");
+
+        Long anuidadePaga = insertAnuidade(associadoPago, config, bd("180.00"), "PAGO");
+        insertPagamentoAnuidade(anuidadePaga, bd("180.00"));
+
+        Long anuidadePendente = insertAnuidade(associadoPendente, config, bd("180.00"), "PENDENTE");
+        insertPagamentoAnuidade(anuidadePendente, bd("90.00"));
+
+        insertAnuidade(associadoIsento, config, bd("180.00"), "ISENTO");
+
+        enviar(put("/config-anuidades/{id}", config), permissao(), """
+                {
+                  "ano": 2026,
+                  "valor": 120.00
+                }
+                """)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(config.intValue()))
+                .andExpect(jsonPath("$.valor").value(120.00));
+
+        org.assertj.core.api.Assertions.assertThat(
+                count("select count(*) from anuidade where configuracao_anuidade_id = ?", config)
+        ).isEqualTo(3);
+        org.assertj.core.api.Assertions.assertThat(
+                count("select count(*) from anuidade where configuracao_anuidade_id = ? and valor <> 120", config)
+        ).isZero();
+        org.assertj.core.api.Assertions.assertThat(
+                count("select count(*) from anuidade where id = ? and status = 'PAGO'", anuidadePaga)
+        ).isEqualTo(1);
+        org.assertj.core.api.Assertions.assertThat(
+                count("select count(*) from anuidade where id = ? and status = 'PENDENTE'", anuidadePendente)
+        ).isEqualTo(1);
+        org.assertj.core.api.Assertions.assertThat(
+                count("select count(*) from anuidade where configuracao_anuidade_id = ? and status = 'ISENTO'", config)
+        ).isEqualTo(1);
+    }
+
+    @Test
     void excluirConfiguracaoComPagamentoDeveRetornar409() throws Exception {
         Long config = insertConfiguracaoAnuidade(2026, bd("180.00"));
         Long associado = insertAssociado("Titular", LocalDate.of(1980, 2, 2), "TITULAR", null, "11977778888");
