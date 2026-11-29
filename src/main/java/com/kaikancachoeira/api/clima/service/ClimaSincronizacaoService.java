@@ -51,14 +51,16 @@ public class ClimaSincronizacaoService {
 
     @Scheduled(fixedDelayString = "${app.clima.sincronizacao.delay:PT1H}")
     public void sincronizarEventosEmAndamento() {
-        eventoRepository.findByStatusCodigo(EM_ANDAMENTO).forEach(this::sincronizarEventoSeguranca);
+        eventoRepository.findByStatusCodigo(EM_ANDAMENTO).stream()
+                .map(Evento::getId)
+                .forEach(this::sincronizarEventoSeguranca);
     }
 
-    private void sincronizarEventoSeguranca(Evento evento) {
+    private void sincronizarEventoSeguranca(Long eventoId) {
         try {
-            sincronizarEvento(evento);
+            sincronizarEvento(eventoId);
         } catch (RuntimeException ex) {
-            log.warn("Falha ao sincronizar clima do evento {}", evento.getId(), ex);
+            log.warn("Falha ao sincronizar clima do evento {}", eventoId, ex);
         }
     }
 
@@ -67,13 +69,18 @@ public class ClimaSincronizacaoService {
             return;
         }
 
-        Instant inicio = floorHour(evento.getInicioPrevistoEm());
-        Instant fim = floorHour(evento.getEncerramentoPrevistoEm());
+        JanelaConsulta janela = JanelaConsulta.de(evento, properties.getTimeZone());
+        List<ClimaPrevisaoHoraria> previsoes = consultarPrevisoes(janela);
+        persistirPrevisoes(evento, previsoes);
+    }
 
-        List<ClimaPrevisaoHoraria> previsoes = climaClient.consultar(inicio, fim).stream()
-                .filter(p -> !p.dataHoraPrevista().isBefore(inicio) && !p.dataHoraPrevista().isAfter(fim))
+    private List<ClimaPrevisaoHoraria> consultarPrevisoes(JanelaConsulta janela) {
+        return climaClient.consultar(janela.inicio(), janela.fim()).stream()
+                .filter(p -> !p.dataHoraPrevista().isBefore(janela.inicio()) && !p.dataHoraPrevista().isAfter(janela.fim()))
                 .toList();
+    }
 
+    private void persistirPrevisoes(Evento evento, List<ClimaPrevisaoHoraria> previsoes) {
         for (ClimaPrevisaoHoraria previsao : previsoes) {
             try {
                 if (climaRepository.existsByEventoIdAndDataHoraPrevista(evento.getId(), previsao.dataHoraPrevista())) {
@@ -97,13 +104,22 @@ public class ClimaSincronizacaoService {
         }
     }
 
-    private Instant floorHour(Instant instante) {
-        ZoneId zoneId = properties.getTimeZone();
-        return LocalDateTime.ofInstant(instante, zoneId)
-                .withMinute(0)
-                .withSecond(0)
-                .withNano(0)
-                .atZone(zoneId)
-                .toInstant();
+    private record JanelaConsulta(Instant inicio, Instant fim) {
+
+        private static JanelaConsulta de(Evento evento, ZoneId zoneId) {
+            return new JanelaConsulta(
+                    floorHour(evento.getInicioPrevistoEm(), zoneId),
+                    floorHour(evento.getEncerramentoPrevistoEm(), zoneId)
+            );
+        }
+
+        private static Instant floorHour(Instant instante, ZoneId zoneId) {
+            return LocalDateTime.ofInstant(instante, zoneId)
+                    .withMinute(0)
+                    .withSecond(0)
+                    .withNano(0)
+                    .atZone(zoneId)
+                    .toInstant();
+        }
     }
 }

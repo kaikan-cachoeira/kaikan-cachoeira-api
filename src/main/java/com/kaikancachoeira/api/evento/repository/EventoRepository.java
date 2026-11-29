@@ -58,6 +58,9 @@ public interface EventoRepository extends JpaRepository<Evento, Long>, JpaSpecif
     @Query("SELECT e FROM Evento e WHERE e.id = :id")
     Optional<Evento> findByIdParaAtualizacao(@Param("id") Long id);
 
+    @Query("SELECT e FROM Evento e JOIN FETCH e.status WHERE e.id = :id")
+    Optional<Evento> findByIdComStatus(@Param("id") Long id);
+
     @Query(value = "SELECT EXISTS (SELECT 1 FROM venda WHERE evento_id = :id)", nativeQuery = true)
     boolean possuiVendas(@Param("id") Long id);
 
